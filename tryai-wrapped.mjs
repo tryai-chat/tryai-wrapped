@@ -830,6 +830,7 @@ var init_esm = __esm({
 });
 
 // AppData/Local/Temp/tryai-build-single/entry.mjs
+import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { join as join6, extname } from "node:path";
@@ -3850,6 +3851,14 @@ async function main() {
   }
   const today = dayOfYearInTz(Date.now(), tz);
   const asOf = today ? `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}` : (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  // 公开签名密钥（须与前端 sign.ts WRAPPED_SIG_KEY 保持一致）：仅用于抬高门槛防随手改数，不具备防主动逆向能力。
+  // families / recentHighlight / asOf / cacheHitRate 不入签，由前端交叉一致性校验与边界夹取兜底。
+  const WRAPPED_SIG_KEY = "tryai-wrapped-v1-public-integrity-key-2026";
+  const canonicalDaily = daily.map((row) => row.join(",")).join(";");
+  const canonicalTokens = `${totals.input},${totals.cacheRead},${totals.cacheWrite},${totals.output}`;
+  const canonicalModels = topModels.map((m) => `${m.model}:${m.tokens}`).join(";");
+  const canonicalPayload = `v1|${year}|${canonicalDaily}|${canonicalTokens}|${canonicalModels}|${peakModel}`;
+  const _sig = createHmac("sha256", WRAPPED_SIG_KEY).update(canonicalPayload).digest("hex");
   const result = {
     schema: "tryai-wrapped-v1",
     year,
@@ -3870,7 +3879,8 @@ async function main() {
     peakModel,
     topModels,
     ...recentHighlight ? { recentHighlight } : {},
-    daily
+    daily,
+    _sig
   };
   if (usedEvents === 0) {
     console.error("tryai-wrapped: \u672A\u5728\u672C\u673A\u65E5\u5FD7\u4E2D\u627E\u5230 " + year + " \u5E74\u7684\u53EF\u7528\u7528\u91CF\u6570\u636E\uFF08sources \u4E3A\u7A7A\u3001daily \u4E3A\u7A7A\uFF09\u3002");
